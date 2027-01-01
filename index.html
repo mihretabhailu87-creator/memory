@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Memory Writer</title>
+    <link rel="stylesheet" href="app.css">
+</head>
+<body>
+    <canvas id="wallpaper" aria-hidden="true"></canvas>
+    <div class="aurora aurora-one" aria-hidden="true"></div>
+    <div class="aurora aurora-two" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
+
+    <main class="writer">
+        <div class="top-bar">
+            <div class="brand">
+                <span class="brand-mark" aria-hidden="true"></span>
+                <span>Memory Writer</span>
+            </div>
+            <button type="button" id="themeToggle" class="theme-toggle" aria-label="Switch to daylight theme" title="Switch theme">
+                <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="5"/>
+                    <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+                </svg>
+                <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+                </svg>
+                <span class="theme-label">Daylight</span>
+            </button>
+        </div>
+
+        <div class="dashboard">
+            <section class="memory-card">
+                <p class="eyebrow">A quiet place for thoughts</p>
+                <h1>What is on your mind?</h1>
+                <form id="memoryForm">
+                    <label for="memoryInput">Enter a new idea</label>
+                    <div class="input-row">
+                        <textarea id="memoryInput" name="memory" rows="1" autocomplete="off"
+                                  placeholder="Capture this moment..." maxlength="300"></textarea>
+                        <button type="submit" aria-label="Save memory">
+                            <span>Save</span>
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M5 12h14M13 6l6 6-6 6"/>
+                            </svg>
+                        </button>
+                    </div>
+                    <p id="characterCount" class="character-count" aria-live="polite">0 / 300</p>
+                </form>
+                <p id="status" class="status" role="status"></p>
+            </section>
+
+            <section class="saved-card" aria-label="Saved memories">
+                <div id="memories" class="memories"></div>
+            </section>
+        </div>
+    </main>
+
+        <div id="premiumOverlay" class="premium-overlay" aria-hidden="true">
+            <div class="premium-sparkles" aria-hidden="true"></div>
+            <div class="premium-modal" role="dialog" aria-modal="true" aria-labelledby="premiumTitle">
+                <div class="premium-crown" aria-hidden="true">
+                    <svg viewBox="0 0 64 64">
+                        <path d="M8 46h48M14 46l8-28 10 12 10-12 8 28M32 30v-8M22 14l4 8M42 14l-4 8"/>
+                        <circle cx="8" cy="50" r="3"/>
+                        <circle cx="56" cy="50" r="3"/>
+                    </svg>
+                </div>
+                <h2 id="premiumTitle" class="premium-title">You've unlocked Premium</h2>
+                <p class="premium-subtitle">100 characters of pure inspiration.</p>
+                <p class="premium-tagline">Just for fun. You earned it.</p>
+                <div class="premium-features">
+                    <div class="premium-feature">
+                        <div class="premium-feature-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24"><path d="M12 3v18M5 10l7-7 7 7"/></svg>
+                        </div>
+                        <span class="premium-feature-label">Unlimited Vibes</span>
+                    </div>
+                    <div class="premium-feature">
+                        <div class="premium-feature-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                        </div>
+                        <span class="premium-feature-label">Golden Words</span>
+                    </div>
+                    <div class="premium-feature">
+                        <div class="premium-feature-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                        </div>
+                        <span class="premium-feature-label">Made with Care</span>
+                    </div>
+                </div>
+                <button type="button" id="premiumClose" class="premium-close">Continue writing</button>
+            </div>
+        </div>
+    <script>
+        const canvas = document.getElementById('wallpaper');
+        const context = canvas.getContext('2d');
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        let width;
+        let height;
+        let particles = [];
+
+        function resize() {
+            const ratio = Math.min(window.devicePixelRatio || 1, 2);
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width * ratio;
+            canvas.height = height * ratio;
+            canvas.style.width = width + 'px';
+            canvas.style.height = height + 'px';
+            context.setTransform(ratio, 0, 0, ratio, 0, 0);
+            particles = Array.from({ length: Math.min(90, Math.floor(width / 16)) }, () => ({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                radius: Math.random() * 1.4 + 0.3,
+                speed: Math.random() * 0.12 + 0.025,
+                drift: (Math.random() - 0.5) * 0.08,
+                opacity: Math.random() * 0.5 + 0.2
+            }));
+        }
+
+        function draw() {
+            context.clearRect(0, 0, width, height);
+            const daylight = document.documentElement.getAttribute('data-theme') === 'daylight';
+            const particleColor = daylight ? '44, 96, 140' : '220, 236, 255';
+            for (const particle of particles) {
+                context.beginPath();
+                context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+                context.fillStyle = `rgba(${particleColor}, ${particle.opacity})`;
+                context.fill();
+                if (!reduceMotion) {
+                    particle.y -= particle.speed;
+                    particle.x += particle.drift;
+                    if (particle.y < -4) {
+                        particle.y = height + 4;
+                        particle.x = Math.random() * width;
+                    }
+                }
+            }
+            if (!reduceMotion) requestAnimationFrame(draw);
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+        draw();
+
+        const form = document.getElementById('memoryForm');
+        const input = document.getElementById('memoryInput');
+        const status = document.getElementById('status');
+        const memoriesList = document.getElementById('memories');
+        const characterCount = document.getElementById('characterCount');
+        const premiumOverlay = document.getElementById('premiumOverlay');
+        const premiumClose = document.getElementById('premiumClose');
+        const inputRow = document.querySelector('.input-row');
+        const premiumShown = { value: false };
+        const themeToggle = document.getElementById('themeToggle');
+        const themeLabel = document.querySelector('.theme-label');
+        const sunIcon = document.querySelector('.icon-sun');
+        const moonIcon = document.querySelector('.icon-moon');
+
+        const savedTheme = localStorage.getItem('memorywriter-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+
+        function setTheme(theme) {
+            document.documentElement.setAttribute('data-theme', theme);
+            localStorage.setItem('memorywriter-theme', theme);
+            const isDaylight = theme === 'daylight';
+            themeLabel.textContent = isDaylight ? 'Midnight' : 'Daylight';
+            themeToggle.setAttribute('aria-label', isDaylight ? 'Switch to midnight theme' : 'Switch to daylight theme');
+            sunIcon.style.display = isDaylight ? 'block' : 'none';
+            moonIcon.style.display = isDaylight ? 'none' : 'block';
+        }
+
+        themeToggle.addEventListener('click', () => {
+            const next = document.documentElement.getAttribute('data-theme') === 'daylight' ? 'dark' : 'daylight';
+            setTheme(next);
+        });
+        setTheme(savedTheme);
+
+        function showPremium() {
+            premiumOverlay.classList.add('visible');
+            premiumOverlay.setAttribute('aria-hidden', 'false');
+            premiumShown.value = true;
+        }
+
+        function hidePremium() {
+            premiumOverlay.classList.remove('visible');
+            premiumOverlay.setAttribute('aria-hidden', 'true');
+        }
+
+        function resizeInput() {
+            input.style.height = '24px';
+            input.style.height = Math.min(input.scrollHeight, 180) + 'px';
+            const length = input.value.length;
+            characterCount.textContent = `${length} / 300`;
+            characterCount.classList.toggle('warning', length >= 100);
+            characterCount.classList.toggle('danger', length >= 290);
+            if (length >= 100 && !premiumShown.value) {
+                inputRow.classList.add('premium-triggered');
+                status.textContent = 'Your words have unlocked something special...';
+                showPremium();
+            }
+        }
+
+        input.addEventListener('input', resizeInput);
+        resizeInput();
+
+        async function loadMemories() {
+            try {
+                const response = await fetch('/memories');
+                if (!response.ok) throw new Error();
+                const memories = await response.json();
+                renderMemories(memories);
+            } catch {
+                const localMemories = JSON.parse(localStorage.getItem('memories') || '[]');
+                renderMemories(localMemories.map((name, index) => ({ id: index, name })));
+            }
+        }
+
+        function renderMemories(memories) {
+            memoriesList.replaceChildren();
+            if (!memories.length) return;
+
+            const heading = document.createElement('p');
+            heading.className = 'memories-heading';
+            heading.textContent = 'Saved memories';
+            memoriesList.appendChild(heading);
+
+            for (const memory of memories) {
+                const item = document.createElement('div');
+                item.className = 'memory-item';
+
+                const actions = document.createElement('div');
+                actions.className = 'memory-actions';
+
+                const editButton = document.createElement('button');
+                editButton.type = 'button';
+                editButton.className = 'memory-action';
+                editButton.setAttribute('aria-label', 'Edit memory');
+                editButton.title = 'Edit';
+                editButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>';
+                editButton.addEventListener('click', () => editMemory(memory));
+
+                const deleteButton = document.createElement('button');
+                deleteButton.type = 'button';
+                deleteButton.className = 'memory-action delete-action';
+                deleteButton.setAttribute('aria-label', 'Delete memory');
+                deleteButton.title = 'Delete';
+                deleteButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V3h8v3M19 6l-1 15H6L5 6M10 10v7M14 10v7"/></svg>';
+                deleteButton.addEventListener('click', () => deleteMemory(memory));
+
+                actions.append(editButton, deleteButton);
+
+                const text = document.createElement('p');
+                text.className = 'memory-text';
+                text.textContent = memory.name;
+
+                item.append(actions, text);
+                memoriesList.appendChild(item);
+            }
+        }
+
+        async function editMemory(memory) {
+            const updated = window.prompt('Edit memory:', memory.name);
+            if (updated === null) return;
+
+            const name = updated.trim();
+            if (!name) {
+                status.textContent = 'Memory cannot be empty.';
+                return;
+            }
+            if (name.length > 300) {
+                status.textContent = 'Memory cannot exceed 300 characters.';
+                return;
+            }
+
+            try {
+                const response = await fetch(`/memories/${memory.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name })
+                });
+                if (!response.ok) throw new Error();
+                status.textContent = 'Memory updated.';
+            } catch {
+                const localMemories = JSON.parse(localStorage.getItem('memories') || '[]');
+                localMemories[memory.id] = name;
+                localStorage.setItem('memories', JSON.stringify(localMemories));
+                status.textContent = 'Memory updated in this browser.';
+            }
+            await loadMemories();
+        }
+
+        async function deleteMemory(memory) {
+            if (!window.confirm('Delete this memory?')) return;
+
+            try {
+                const response = await fetch(`/memories/${memory.id}`, {
+                    method: 'DELETE'
+                });
+                if (!response.ok) throw new Error();
+                status.textContent = 'Memory deleted.';
+            } catch {
+                const localMemories = JSON.parse(localStorage.getItem('memories') || '[]');
+                localMemories.splice(memory.id, 1);
+                localStorage.setItem('memories', JSON.stringify(localMemories));
+                status.textContent = 'Memory deleted from this browser.';
+            }
+            await loadMemories();
+        }
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const memory = input.value.trim();
+            if (!memory) {
+                status.textContent = 'Write something first.';
+                input.focus();
+                return;
+            }
+
+            if (memory.length >= 100) {
+                status.classList.add('premium');
+                status.textContent = `VIP memory. You are a legend.`;
+            }
+
+            try {
+                const response = await fetch('/add', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: memory })
+                });
+                if (!response.ok) throw new Error();
+                status.textContent = 'Memory saved.';
+                await loadMemories();
+            } catch {
+                status.textContent = 'Memory saved in this browser.';
+                const memories = JSON.parse(localStorage.getItem('memories') || '[]');
+                memories.push(memory);
+                localStorage.setItem('memories', JSON.stringify(memories));
+            }
+            input.value = '';
+        });
+
+        loadMemories();
+
+        premiumClose.addEventListener('click', hidePremium);
+        premiumOverlay.addEventListener('click', (event) => {
+            if (event.target === premiumOverlay) hidePremium();
+        });
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && premiumOverlay.classList.contains('visible')) {
+                hidePremium();
+            }
+        });
+    </script>
+</body>
+</html>
